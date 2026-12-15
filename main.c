@@ -247,9 +247,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
 
     RegisterClass(&wc);
-
     HWND hwnd = CreateWindow("LoanEMITrackerClass", "Personal Loan & EMI Tracker (C & Win32 API)",
                              WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX & ~WS_THICKFRAME,
+                             CW_USEDEFAULT, CW_USEDEFAULT, 815, 520, NULL, NULL, hInstance, NULL);
+
     ShowWindow(hwnd, nCmdShow);
     UpdateWindow(hwnd);
 

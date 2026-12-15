@@ -250,15 +250,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 
     HWND hwnd = CreateWindow("LoanEMITrackerClass", "Personal Loan & EMI Tracker (C & Win32 API)",
                              WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX & ~WS_THICKFRAME,
-                             CW_USEDEFAULT, CW_USEDEFAULT, 815, 520, NULL, NULL, hInstance, NULL);
-
     ShowWindow(hwnd, nCmdShow);
     UpdateWindow(hwnd);
 
     MSG msg;
     while (GetMessage(&msg, NULL, 0, 0)) {
         TranslateMessage(&msg);
-        DispatchMessage(&msg);DispatchMessage(&msg);
+        DispatchMessage(&msg);
     }
     return (int)msg.wParam;
 }

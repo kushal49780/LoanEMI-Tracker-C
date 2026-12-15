@@ -19,7 +19,142 @@
 #define ID_BTN_CLEAR 205
 #define ID_LISTVIEW 301
 
+#define DATA_FILE "loans.txt"
+
+typedef struct {
+    char name[100];
+    double principal;
+    double rate;
+    int months;
+    double emi;
+    double total;
+} LoanRecord;
+
 HWND hEditName, hEditPrincipal, hEditRate, hEditMonths, hEditSearch, hListView;
+
+double CalculateEMI(double principal, double annualRate, int months) {
+    if (months <= 0) return 0.0;
+    if (annualRate <= 0.0) return principal / months;
+    double monthlyRate = annualRate / (12.0 * 100.0);
+    double factor = pow(1.0 + monthlyRate, months);
+    return (principal * monthlyRate * factor) / (factor - 1.0);
+}
+
+void AddRowToListView(LoanRecord rec) {
+    LVITEM lvi = {0};
+    lvi.mask = LVIF_TEXT;
+    lvi.iItem = ListView_GetItemCount(hListView);
+    lvi.pszText = rec.name;
+    int index = ListView_InsertItem(hListView, &lvi);
+
+    char buf[64];
+    sprintf(buf, "%.2f", rec.principal);
+    ListView_SetItemText(hListView, index, 1, buf);
+
+    sprintf(buf, "%.2f%%", rec.rate);
+    ListView_SetItemText(hListView, index, 2, buf);
+
+    sprintf(buf, "%d", rec.months);
+    ListView_SetItemText(hListView, index, 3, buf);
+
+    sprintf(buf, "%.2f", rec.emi);
+    ListView_SetItemText(hListView, index, 4, buf);
+
+    sprintf(buf, "%.2f", rec.total);
+    ListView_SetItemText(hListView, index, 5, buf);
+}
+
+void LoadLoans(const char* filter) {
+    ListView_DeleteAllItems(hListView);
+    FILE* fp = fopen(DATA_FILE, "r");
+    if (!fp) return;
+
+    LoanRecord rec;
+    char line[256];
+    while (fgets(line, sizeof(line), fp)) {
+        if (sscanf(line, "%99[^|]|%lf|%lf|%d|%lf|%lf",
+                   rec.name, &rec.principal, &rec.rate, &rec.months, &rec.emi, &rec.total) == 6) {
+            if (!filter || strlen(filter) == 0 || strstr(rec.name, filter) != NULL) {
+                AddRowToListView(rec);
+            }
+        }
+    }
+    fclose(fp);
+}
+
+void ClearInputs() {
+    SetWindowText(hEditName, "");
+    SetWindowText(hEditPrincipal, "");
+    SetWindowText(hEditRate, "");
+    SetWindowText(hEditMonths, "");
+}
+
+void AddLoanRecord(HWND hwnd) {
+    char name[100], pStr[50], rStr[50], mStr[50];
+    GetWindowText(hEditName, name, sizeof(name));
+    GetWindowText(hEditPrincipal, pStr, sizeof(pStr));
+    GetWindowText(hEditRate, rStr, sizeof(rStr));
+    GetWindowText(hEditMonths, mStr, sizeof(mStr));
+
+    if (strlen(name) == 0 || strlen(pStr) == 0 || strlen(rStr) == 0 || strlen(mStr) == 0) {
+        MessageBox(hwnd, "Please fill in all loan fields before adding.", "Missing Input", MB_OK | MB_ICONWARNING);
+        return;
+    }
+
+    double principal = atof(pStr);
+    double rate = atof(rStr);
+    int months = atoi(mStr);
+
+    if (principal <= 0 || rate < 0 || months <= 0) {
+        MessageBox(hwnd, "Please enter valid positive numbers for Principal, Rate, and Tenure.", "Invalid Value", MB_OK | MB_ICONERROR);
+        return;
+    }
+
+    LoanRecord rec;
+    strncpy(rec.name, name, sizeof(rec.name) - 1);
+    rec.name[sizeof(rec.name) - 1] = '\0';
+    rec.principal = principal;
+    rec.rate = rate;
+    rec.months = months;
+    rec.emi = CalculateEMI(principal, rate, months);
+    rec.total = rec.emi * months;
+
+    FILE* fp = fopen(DATA_FILE, "a");
+    if (fp) {
+        fprintf(fp, "%s|%.2f|%.2f|%d|%.2f|%.2f\n",
+                rec.name, rec.principal, rec.rate, rec.months, rec.emi, rec.total);
+        fclose(fp);
+    }
+
+    AddRowToListView(rec);
+    ClearInputs();
+}
+
+void DeleteSelectedRecord(HWND hwnd) {
+    int sel = ListView_GetNextItem(hListView, -1, LVNI_SELECTED);
+    if (sel == -1) {
+        MessageBox(hwnd, "Select a loan row in the table first to delete.", "No Selection", MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+
+    ListView_DeleteItem(hListView, sel);
+
+    int count = ListView_GetItemCount(hListView);
+    FILE* fp = fopen(DATA_FILE, "w");
+    if (fp) {
+        char name[100], pStr[50], rStr[50], mStr[50], emiStr[50], totStr[50];
+        for (int i = 0; i < count; i++) {
+            ListView_GetItemText(hListView, i, 0, name, sizeof(name));
+            ListView_GetItemText(hListView, i, 1, pStr, sizeof(pStr));
+            ListView_GetItemText(hListView, i, 2, rStr, sizeof(rStr));
+            ListView_GetItemText(hListView, i, 3, mStr, sizeof(mStr));
+            ListView_GetItemText(hListView, i, 4, emiStr, sizeof(emiStr));
+            ListView_GetItemText(hListView, i, 5, totStr, sizeof(totStr));
+            fprintf(fp, "%s|%s|%.2f|%s|%s|%s\n", name, pStr, atof(rStr), mStr, emiStr, totStr);
+        }
+        fclose(fp);
+    }
+}
 
 void InitListViewColumns(HWND hList) {
     LVCOLUMN lvc = {0};
@@ -64,6 +199,31 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                                      20, 185, 760, 280, hwnd, (HMENU)ID_LISTVIEW, NULL, NULL);
             ListView_SetExtendedListViewStyle(hListView, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
             InitListViewColumns(hListView);
+            LoadLoans("");
+            break;
+        }
+        case WM_COMMAND: {
+            switch (LOWORD(wParam)) {
+                case ID_BTN_ADD:
+                    AddLoanRecord(hwnd);
+                    break;
+                case ID_BTN_DELETE:
+                    DeleteSelectedRecord(hwnd);
+                    break;
+                case ID_BTN_CLEAR:
+                    ClearInputs();
+                    break;
+                case ID_BTN_SEARCH: {
+                    char query[100];
+                    GetWindowText(hEditSearch, query, sizeof(query));
+                    LoadLoans(query);
+                    break;
+                }
+                case ID_BTN_SHOWALL:
+                    SetWindowText(hEditSearch, "");
+                    LoadLoans("");
+                    break;
+            }
             break;
         }
         case WM_DESTROY:
@@ -98,7 +258,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     MSG msg;
     while (GetMessage(&msg, NULL, 0, 0)) {
         TranslateMessage(&msg);
-        DispatchMessage(&msg);
+        DispatchMessage(&msg);DispatchMessage(&msg);
     }
     return (int)msg.wParam;
 }
